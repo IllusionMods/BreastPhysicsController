@@ -1,6 +1,7 @@
 ﻿using ExtensibleSaveFormat;
 using KKAPI.Maker;
 using MessagePack;
+using System;
 using System.IO;
 
 namespace BreastPhysicsController
@@ -104,27 +105,47 @@ namespace BreastPhysicsController
             return false;
         }
 
+        private static void LogMissingDefaultParamFile(string path)
+        {
+            BreastPhysicsController.Logger.LogWarning($"Default parameter file not found at '{path}'. Open the controller window and click 'Tools -> Save as default' to create one, or set 'Using default status mode' to DontUse.");
+        }
+
         public static bool LoadExtendedData(out ParamChara paramChara, string path)
         {
-            try
+            if (!File.Exists(path))
             {
-                using (FileStream fs = new FileStream(path, FileMode.Open, FileAccess.Read))
-                {
-                    byte[] bytes = new byte[fs.Length];
-                    fs.Read(bytes, 0, (int)fs.Length);
-                    paramChara = LZ4MessagePackSerializer.Deserialize<ParamChara>(bytes);
-                    return true;
-                }
-            }
-            catch (System.IO.IsolatedStorage.IsolatedStorageException)
-            {
-                BreastPhysicsController.Logger.LogWarning("Not found default parameter file.");
+                LogMissingDefaultParamFile(path);
                 paramChara = null;
                 return false;
             }
-            catch (IOException)
+
+            try
             {
-                BreastPhysicsController.Logger.LogWarning("Failed opening default parameter file.\r\n");
+                byte[] bytes = File.ReadAllBytes(path);
+                paramChara = LZ4MessagePackSerializer.Deserialize<ParamChara>(bytes);
+                return true;
+            }
+            catch (FileNotFoundException)
+            {
+                LogMissingDefaultParamFile(path);
+                paramChara = null;
+                return false;
+            }
+            catch (DirectoryNotFoundException)
+            {
+                LogMissingDefaultParamFile(path);
+                paramChara = null;
+                return false;
+            }
+            catch (IOException e)
+            {
+                BreastPhysicsController.Logger.LogWarning($"Failed opening default parameter file '{path}': {e.Message}");
+                paramChara = null;
+                return false;
+            }
+            catch (Exception e)
+            {
+                BreastPhysicsController.Logger.LogWarning($"Failed loading default parameter file '{path}': {e.Message}");
                 paramChara = null;
                 return false;
             }
@@ -147,16 +168,28 @@ namespace BreastPhysicsController
 
         public static bool SaveParamChara(ParamCharaController controller, string path)
         {
-            if (!Directory.Exists(Path.GetDirectoryName(path))) return false;
-
             byte[] value = controller.paramCustom?.Serialize();
             if (value == null) return false;
 
-            using (FileStream fs = new FileStream(path, FileMode.Create, FileAccess.Write))
+            try
             {
-                fs.Write(value, 0, value.Length);
+                string dir = Path.GetDirectoryName(path);
+                if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
+                {
+                    Directory.CreateDirectory(dir);
+                }
+
+                using (FileStream fs = new FileStream(path, FileMode.Create, FileAccess.Write))
+                {
+                    fs.Write(value, 0, value.Length);
+                }
+                return true;
             }
-            return true;
+            catch (Exception e)
+            {
+                BreastPhysicsController.Logger.LogError($"Failed saving default parameter file '{path}': {e.Message}");
+                return false;
+            }
         }
     }
 }
