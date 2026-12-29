@@ -13,6 +13,7 @@ namespace BreastPhysicsController
 
         public int controllerID;
         public static ParamChara defaultParam;
+        private static bool _defaultParamLoadFailed;
         public ParamChara paramCustom;
         private ParamBackup paramBackup;
         private bool _enabled;
@@ -505,20 +506,28 @@ namespace BreastPhysicsController
             if (ExtendedDataIO.SaveParamChara(this, PluginPath.defaultParamPath))
             {
                 defaultParam = paramCustom.Clone();
+                _defaultParamLoadFailed = false;
                 return true;
             }
             return false;
-
         }
 
         public bool LoadDefaultStatus(bool forceControllerEnabled)
         {
             if (defaultParam == null)
             {
-                if (!ExtendedDataIO.LoadExtendedData(out defaultParam, PluginPath.defaultParamPath))
+                if (_defaultParamLoadFailed && forceControllerEnabled)
                 {
                     return false;
                 }
+
+                if (!ExtendedDataIO.LoadExtendedData(out defaultParam, PluginPath.defaultParamPath))
+                {
+                    _defaultParamLoadFailed = true;
+                    return false;
+                }
+
+                _defaultParamLoadFailed = false;
             }
             paramCustom = defaultParam.Clone();
             if (forceControllerEnabled)
